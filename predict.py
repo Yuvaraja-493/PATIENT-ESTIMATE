@@ -1,31 +1,69 @@
 import pickle
 from rules import normalize_payer, normalize_clean_plan, rule_engine
 
+# Load model artifacts
 vectorizer = pickle.load(open("model/vectorizer.pkl", "rb"))
 model = pickle.load(open("model/model.pkl", "rb"))
 encoders = pickle.load(open("model/encoders.pkl", "rb"))
+
 
 def predict(payer_name: str, plan_name: str):
     clean_payer = normalize_payer(payer_name)
     clean_plan = normalize_clean_plan(plan_name, clean_payer)
 
+    # ============================
+    # 1️⃣ RULE ENGINE FIRST
+    # ============================
+    rule_result = rule_engine(plan_name)
+    if rule_result:
+        return {
+            "clean_payer": clean_payer,
+            "clean_plan": clean_plan,
+            "plan_type": rule_result["plan_type"],
+            "line_of_business": rule_result["lob"],
+            "classification_source": rule_result["source"],
+            "explain_reason": rule_result["reason"],
+            "confidence": 1.0
+        }
+
+    # ============================
+    # 2️⃣ ML FALLBACK
+    # ============================
     text = payer_name + " " + plan_name
     X = vectorizer.transform([text])
+
+    probs = model.predict_proba(X)
     preds = model.predict(X)[0]
 
     result = {}
+    confidence = {}
 
     for i, col in enumerate(encoders):
+        class_probs = probs[i][0]
+        confidence[col] = round(float(max(class_probs)), 3)
         result[col] = encoders[col].inverse_transform([preds[i]])[0]
 
-    rule_plan, rule_lob = rule_engine(plan_name)
+    # ============================
+    # 🔒 SAFETY GUARDS
+    # ============================
 
-    if rule_plan:
-        result["plan_type"] = rule_plan
-    if rule_lob:
-        result["line_of_business"] = rule_lob
+    # ❌ Block hallucinated D-SNP
+    if result["plan_type"] == "HMO D-SNP" and "D-SNP" not in plan_name.upper():
+        result["plan_type"] = "Other"
 
-    result["clean_payer"] = clean_payer
-    result["clean_plan"] = clean_plan
+    # ❌ Confidence-based fallback
+    if confidence.get("plan_type", 0) < 0.60:
+        result["plan_type"] = "Other"
 
-    return result
+    if confidence.get("line_of_business", 0) < 0.60:
+        result["line_of_business"] = "Commercial"
+
+    return {
+        "clean_payer": clean_payer,
+        "clean_plan": clean_plan,
+        "plan_type": result["plan_type"],
+        "line_of_business": result["line_of_business"],
+        "classification_source": "ml",
+        "explain_reason": "ml_prediction",
+        "confidence": confidence
+    }
