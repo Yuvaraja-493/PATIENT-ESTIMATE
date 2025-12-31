@@ -1,0 +1,4 @@
+payer_input,plan_input,clean_payer,clean_plan,plan_type,line_of_business
+"AARP Medicare Complete","LPPO-AARP MEDICARE ADVANTAGE FROM UHC TX-0005","AARP Medicare Complete","AARP Medicare Advantage PPO","PPO","Medicare"
+"Aetna","Aetna Medicare Dual Complete (HMO D-SNP)","Aetna","Aetna Medicare Dual Complete","HMO D-SNP","Medicare"
+"WELLPOINT, INC.","TX H8849-010-002 WELLPOINT FULL DUAL ADVANTAGE","Wellpoint","Wellpoint Full Dual Advantage","HMO D-SNP","Medicaid"
